@@ -2,6 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import SeekerLayout from '../components/SeekerLayout';
 import { fetchPublicJob } from '../lib/publicJobsApi.js';
+import useFlash from '../components/useFlash.jsx';
+
+const SAVED_KEY = 'kuantum.seeker.savedJobs';
+function readSaved() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
 
 function normalizeRequirements(raw) {
   if (!raw) return [];
@@ -25,6 +36,31 @@ const SeekerJobDetail = () => {
   const [row, setRow] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(() => readSaved().includes(String(id)));
+  const [flashNode, flash] = useFlash();
+
+  const toggleSaved = () => {
+    const list = readSaved().filter((x) => x !== String(id));
+    const next = !saved;
+    if (next) list.push(String(id));
+    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+    setSaved(next);
+    flash(next ? 'Lowongan disimpan.' : 'Lowongan dihapus dari simpanan.');
+  };
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: document.title, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      flash('Tautan lowongan disalin.');
+    } catch (e) {
+      if (e?.name !== 'AbortError') flash('Tidak bisa membagikan tautan.', 'error');
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -121,11 +157,11 @@ const SeekerJobDetail = () => {
                 </div>
               </div>
               <div className="flex gap-4">
-                <button type="button" className="w-14 h-14 rounded-2xl bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-all active:scale-90 flex items-center justify-center shadow-sm">
+                <button type="button" onClick={() => void share()} aria-label="Bagikan lowongan" title="Bagikan lowongan" className="w-14 h-14 rounded-2xl bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-all active:scale-90 flex items-center justify-center shadow-sm">
                   <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 0" }}>share</span>
                 </button>
-                <button type="button" className="w-14 h-14 rounded-2xl bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-all active:scale-90 flex items-center justify-center shadow-sm">
-                  <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 0" }}>bookmark_border</span>
+                <button type="button" onClick={toggleSaved} aria-pressed={saved} aria-label={saved ? 'Hapus dari simpanan' : 'Simpan lowongan'} title={saved ? 'Hapus dari simpanan' : 'Simpan lowongan'} className={`w-14 h-14 rounded-2xl transition-all active:scale-90 flex items-center justify-center shadow-sm ${saved ? 'bg-primary text-white' : 'bg-surface-container-low text-on-surface hover:bg-surface-container-high'}`}>
+                  <span className="material-symbols-outlined" style={{ fontVariationSettings: saved ? "'FILL' 1" : "'FILL' 0" }}>{saved ? 'bookmark' : 'bookmark_border'}</span>
                 </button>
               </div>
             </section>
@@ -236,6 +272,7 @@ const SeekerJobDetail = () => {
           </aside>
         </div>
       </div>
+      {flashNode}
     </SeekerLayout>
   );
 };

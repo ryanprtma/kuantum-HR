@@ -1,12 +1,29 @@
 import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
-import { fetchCandidates } from '../lib/hrApi.js';
+import DropdownMenu from '../components/DropdownMenu.jsx';
+import useFlash from '../components/useFlash.jsx';
+import { fetchCandidates, sendInvitationEmail } from '../lib/hrApi.js';
+import { inviteEmailMessage } from '../lib/inviteMessages.js';
+
+const SORTS = [
+  { key: 'score-desc', label: 'Highest Score' },
+  { key: 'score-asc', label: 'Lowest Score' },
+  { key: 'newest', label: 'Newest' },
+  { key: 'name', label: 'Name A–Z' },
+];
+const STATUSES = ['All', 'Completed', 'In Progress', 'Invited'];
 
 const Candidates = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [candidates, setCandidates] = React.useState([]);
   const [error, setError] = React.useState('');
+  const [search, setSearch] = React.useState(() => searchParams.get('q') || '');
+  const [jobFilter, setJobFilter] = React.useState('');
+  const [sortKey, setSortKey] = React.useState('newest');
+  const [statusFilter, setStatusFilter] = React.useState('All');
+  const [flashNode, flash] = useFlash();
 
   const resultDetailPath = React.useCallback((row) => {
     const q = new URLSearchParams();
@@ -43,6 +60,37 @@ const Candidates = () => {
   const completed = candidates.filter((c) => c.status === 'Completed').length;
   const inPipeline = candidates.filter((c) => c.status === 'Invited' || c.status === 'In Progress').length;
   const highlight = candidates.find((c) => scoreNum(c.score) != null) || candidates[0];
+
+  const jobTitles = React.useMemo(
+    () => [...new Set(candidates.map((c) => c.job).filter(Boolean))].sort(),
+    [candidates],
+  );
+  const visible = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const rows = candidates
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => !jobFilter || c.job === jobFilter)
+      .filter(({ c }) => statusFilter === 'All' || c.status === statusFilter)
+      .filter(({ c }) =>
+        !q || [c.name, c.email, c.job].some((v) => String(v || '').toLowerCase().includes(q)),
+      );
+    const byScore = (a, b) => (scoreNum(a.c.score) ?? -1) - (scoreNum(b.c.score) ?? -1);
+    if (sortKey === 'score-desc') rows.sort((a, b) => byScore(b, a));
+    else if (sortKey === 'score-asc') rows.sort(byScore);
+    else if (sortKey === 'name') rows.sort((a, b) => String(a.c.name).localeCompare(String(b.c.name)));
+    else rows.sort((a, b) => a.i - b.i);
+    return rows.map(({ c }) => c);
+  }, [candidates, jobFilter, statusFilter, search, sortKey]);
+
+  const resend = async (row) => {
+    try {
+      const r = await sendInvitationEmail(row.id, { reminder: true });
+      const m = inviteEmailMessage(r);
+      flash(m.text, m.tone);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Gagal mengirim email', 'error');
+    }
+  };
 
   return (
     <Layout>
@@ -94,22 +142,42 @@ const Candidates = () => {
           <div className="flex-1 flex items-center gap-4 bg-white/50 backdrop-blur-md rounded-[2.5rem] px-8 py-4 w-full shadow-inner">
             <span className="material-symbols-outlined text-on-surface-variant opacity-60">search</span>
             <input 
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, email or job title..." 
               className="bg-transparent border-none text-sm font-bold focus:ring-0 w-full placeholder:text-on-surface-variant/40"
             />
           </div>
           <div className="flex items-center gap-3 w-full lg:w-auto overflow-x-auto pb-2 lg:pb-0 font-sans">
-            <button className="px-6 py-4 bg-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant flex items-center gap-2 whitespace-nowrap shadow-sm border border-outline-variant/5">
+            <DropdownMenu
+              label="Filter lowongan"
+              align="left"
+              buttonClassName="px-6 py-4 bg-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant flex items-center gap-2 whitespace-nowrap shadow-sm border border-outline-variant/5"
+              items={[
+                { label: 'All Jobs', icon: jobFilter ? undefined : 'check', onSelect: () => setJobFilter('') },
+                ...jobTitles.map((t) => ({ label: t, icon: jobFilter === t ? 'check' : undefined, onSelect: () => setJobFilter(t) })),
+              ]}
+            >
               <span className="material-symbols-outlined text-lg">filter_list</span>
-              All Jobs
-            </button>
-            <button className="px-6 py-4 bg-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant flex items-center gap-2 whitespace-nowrap shadow-sm border border-outline-variant/5">
+              {jobFilter || 'All Jobs'}
+            </DropdownMenu>
+            <DropdownMenu
+              label="Urutkan"
+              align="left"
+              buttonClassName="px-6 py-4 bg-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant flex items-center gap-2 whitespace-nowrap shadow-sm border border-outline-variant/5"
+              items={SORTS.map((o) => ({ label: o.label, icon: sortKey === o.key ? 'check' : undefined, onSelect: () => setSortKey(o.key) }))}
+            >
               <span className="material-symbols-outlined text-lg">swap_vert</span>
-              Highest Score
-            </button>
-            <button className="p-4 bg-primary text-white rounded-2xl shadow-lg shadow-primary/20">
+              {SORTS.find((o) => o.key === sortKey)?.label}
+            </DropdownMenu>
+            <DropdownMenu
+              label="Filter status"
+              buttonClassName={`p-4 rounded-2xl shadow-lg ${statusFilter === 'All' ? 'bg-primary text-white shadow-primary/20' : 'bg-tertiary text-white shadow-tertiary/20'}`}
+              items={STATUSES.map((st) => ({ label: st === 'All' ? 'Semua status' : st, icon: statusFilter === st ? 'check' : undefined, onSelect: () => setStatusFilter(st) }))}
+            >
               <span className="material-symbols-outlined">tune</span>
-            </button>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -126,7 +194,14 @@ const Candidates = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/5">
-              {candidates.map((c, i) => (
+              {visible.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-10 py-12 text-center text-sm font-bold text-on-surface-variant">
+                    {candidates.length === 0 ? 'Belum ada kandidat.' : 'Tidak ada kandidat yang cocok dengan filter.'}
+                  </td>
+                </tr>
+              )}
+              {visible.map((c, i) => (
                 <tr 
                   key={i}
                   onClick={() => navigate(resultDetailPath(c))}
@@ -185,9 +260,26 @@ const Candidates = () => {
                     </span>
                   </td>
                   <td className="px-10 py-8 text-right">
-                    <button className="p-3 bg-surface-container-low rounded-xl text-on-surface-variant hover:text-primary hover:bg-white transition-all shadow-sm border border-outline-variant/5">
-                      <span className="material-symbols-outlined">more_vert</span>
-                    </button>
+                    <DropdownMenu
+                      label={`Aksi untuk ${c.name}`}
+                      items={[
+                        { label: 'Lihat hasil interview', icon: 'insights', onSelect: () => navigate(resultDetailPath(c)) },
+                        {
+                          label: 'Kirim ulang email undangan',
+                          icon: 'forward_to_inbox',
+                          disabled: c.status === 'Completed',
+                          onSelect: () => resend(c),
+                        },
+                        {
+                          label: 'Salin email kandidat',
+                          icon: 'content_copy',
+                          onSelect: async () => {
+                            await navigator.clipboard?.writeText(String(c.email || ''));
+                            flash(`Email ${c.email} disalin.`);
+                          },
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -196,6 +288,7 @@ const Candidates = () => {
         </div>
 
         {error && <p className="text-sm font-bold text-error">{error}</p>}
+        {flashNode}
 
         {highlight && (
           <div className="bg-tertiary-fixed p-10 rounded-[3rem] relative overflow-hidden shadow-2xl shadow-tertiary/10 group">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router";
 import SeekerLayout from "../components/SeekerLayout";
+import useFlash from "../components/useFlash.jsx";
 import {
   postAnalyzeCvEmployer,
   fetchRecommendJobsResult,
@@ -40,6 +41,7 @@ const SeekerJobApplication = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
+  const [flashNode, flash] = useFlash();
   const [job, setJob] = useState(null);
   const [profile, setProfile] = useState(null);
   const [cvFile, setCvFile] = useState(null);
@@ -97,7 +99,7 @@ const SeekerJobApplication = () => {
 
   const handleSubmit = async () => {
     if (!cvFile) {
-      alert("Unggah CV (PDF) terlebih dahulu.");
+      flash("Unggah CV (PDF) terlebih dahulu.", "error");
       return;
     }
     try {
@@ -160,8 +162,9 @@ const SeekerJobApplication = () => {
         state: { toast },
       });
     } catch (err) {
-      alert(
-        err instanceof Error ? err.message : "Failed to submit application",
+      flash(
+        err instanceof Error ? err.message : "Gagal mengirim lamaran",
+        "error",
       );
     } finally {
       setSubmitting(false);
@@ -377,6 +380,7 @@ const SeekerJobApplication = () => {
           </div>
         </div>
       </div>
+      {flashNode}
     </SeekerLayout>
   );
 };

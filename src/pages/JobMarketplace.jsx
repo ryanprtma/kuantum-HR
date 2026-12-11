@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import SeekerLayout from '../components/SeekerLayout';
 import { fetchPublicJobs } from '../lib/publicJobsApi.js';
 import { fetchHrAnalyzerRecommendJobsDirect, getMyApplications } from '../lib/seekerApi.js';
@@ -82,6 +82,15 @@ const JobMarketplace = () => {
   const [analyzerRecs, setAnalyzerRecs] = useState(null);
   const [aiRecLoading, setAiRecLoading] = useState(true);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = (searchParams.get('q') || '').trim().toLowerCase();
+  const [savedIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('kuantum.seeker.savedJobs') || '[]');
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -143,7 +152,15 @@ const JobMarketplace = () => {
   }, [jobs, analyzerRecs]);
   const recentJobs = useMemo(
     () =>
-      jobs.map((j) => ({
+      jobs
+        .filter((j) =>
+          !query
+            ? true
+            : [j.title, j.company_name, j.description, j.department]
+                .filter(Boolean)
+                .some((v) => String(v).toLowerCase().includes(query)),
+        )
+        .map((j) => ({
         id: j.id,
         title: j.title || 'Role',
         company: j.company_name || 'Company',
@@ -153,8 +170,9 @@ const JobMarketplace = () => {
         description: j.description?.trim() || 'No description yet.',
         icon: 'work',
         hot: false,
+        saved: savedIds.includes(j.id),
       })),
-    [jobs]
+    [jobs, query, savedIds]
   );
 
   // Logic to handle career selection and centering
@@ -305,7 +323,7 @@ const JobMarketplace = () => {
                     onClick={() =>
                       job.navigateJobId
                         ? navigate(`/seeker/job/${job.navigateJobId}`)
-                        : navigate('/seeker')
+                        : navigate('/seeker/marketplace')
                     }
                     className={`flex-1 py-5 rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] border transition-all active:scale-95
                     ${activeIndex === idx ? 'bg-white/10 text-white border-white/20 hover:bg-white/20' : 'hidden'}`}>
@@ -315,7 +333,7 @@ const JobMarketplace = () => {
                     onClick={() =>
                       job.navigateJobId
                         ? navigate(`/seeker/apply/${job.navigateJobId}`)
-                        : navigate('/seeker')
+                        : navigate('/seeker/marketplace')
                     }
                     className={`flex-1 py-5 rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] shadow-2xl transition-all active:scale-95
                     ${activeIndex === idx ? 'bg-white text-primary hover:scale-[1.03] shadow-white/10' : 'hidden'}`}>
@@ -358,7 +376,7 @@ const JobMarketplace = () => {
                   const j = aiRecommendedJobs[activeIndex];
                   if (!j) return;
                   if (j.navigateJobId) navigate(`/seeker/apply/${j.navigateJobId}`);
-                  else navigate('/seeker');
+                  else navigate('/seeker/marketplace');
                 }}
                 className="bg-on-surface text-surface px-12 py-6 rounded-[2.5rem] font-black text-[12px] uppercase tracking-[0.3em] shadow-2xl hover:scale-[1.05] active:scale-95 transition-all whitespace-nowrap disabled:opacity-40"
               >
@@ -374,6 +392,20 @@ const JobMarketplace = () => {
             <h2 className="text-2xl font-black text-on-surface tracking-tight italic uppercase tracking-widest">Recent Opportunities</h2>
             <div className="h-0.5 flex-1 bg-gradient-to-r from-outline-variant/30 to-transparent"></div>
           </div>
+          {query && (
+            <div className="flex items-center gap-3 text-sm font-bold text-on-surface-variant">
+              <span>
+                Hasil pencarian "{searchParams.get('q')}": {recentJobs.length} lowongan
+              </span>
+              <button
+                type="button"
+                className="text-primary font-black uppercase tracking-widest text-[10px] hover:underline"
+                onClick={() => setSearchParams({})}
+              >
+                Reset
+              </button>
+            </div>
+          )}
           
           <div className="grid gap-6">
             {!loading && recentJobs.length === 0 && !loadError && (
@@ -394,6 +426,9 @@ const JobMarketplace = () => {
                     <div className="flex flex-wrap gap-4 items-center">
                       <span className="bg-surface-container-low text-on-surface-variant text-[10px] font-black px-5 py-2 rounded-full uppercase tracking-widest shadow-sm">{job.location}</span>
                       <span className="bg-surface-container-low text-on-surface-variant text-[10px] font-black px-5 py-2 rounded-full uppercase tracking-widest shadow-sm">{job.type}</span>
+                      {job.saved && (
+                        <span className="bg-tertiary-fixed text-tertiary text-[10px] font-black px-5 py-2 rounded-full uppercase tracking-widest">Tersimpan</span>
+                      )}
                       {job.hot && (
                         <span className="bg-primary text-white text-[10px] font-black px-5 py-2 rounded-full uppercase tracking-widest shadow-2xl shadow-primary/20 animate-pulse">Hot Opportunity</span>
                       )}

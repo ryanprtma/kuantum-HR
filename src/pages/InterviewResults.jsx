@@ -2,6 +2,9 @@ import React from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { fetchSessionResults, fetchExternalInterviewResult } from '../lib/hrApi.js';
+import DropdownMenu from '../components/DropdownMenu.jsx';
+import NotificationsMenu from '../components/NotificationsMenu.jsx';
+import useFlash from '../components/useFlash.jsx';
 
 function initialsFromName(name, email) {
   const n = String(name || '').trim();
@@ -74,6 +77,7 @@ function formatClock(ts) {
 
 const InterviewResults = () => {
   const navigate = useNavigate();
+  const [flashNode, flash] = useFlash();
   const [params] = useSearchParams();
   const [result, setResult] = React.useState(null);
   const [error, setError] = React.useState('');
@@ -138,6 +142,9 @@ const InterviewResults = () => {
       }));
   }, [result]);
 
+  const transcriptAsText = () =>
+    transcript.map((c) => `${c.name}${c.time ? ` (${c.time})` : ''}: ${c.text}`).join('\n\n');
+
   const scores = React.useMemo(() => {
     return (result?.competencies || []).slice(0, 4).map((c) => {
       let v = Number(c.val ?? 0);
@@ -188,10 +195,14 @@ const InterviewResults = () => {
             </div>
           </div>
           <div className="flex items-center gap-4">
-             <button type="button" className="p-3 text-on-surface-variant hover:text-primary transition-colors">
-               <span className="material-symbols-outlined">notifications</span>
-             </button>
-             <button type="button" className="p-3 text-on-surface-variant hover:text-primary transition-colors">
+             <NotificationsMenu buttonClassName="p-3 text-on-surface-variant hover:text-primary transition-colors relative" />
+             <button
+               type="button"
+               aria-label="Pengaturan"
+               title="Pengaturan"
+               onClick={() => navigate('/settings')}
+               className="p-3 text-on-surface-variant hover:text-primary transition-colors"
+             >
                <span className="material-symbols-outlined">settings</span>
              </button>
              <div className="w-10 h-10 rounded-full border-2 border-primary/20 bg-primary/15 text-primary text-[10px] font-black flex items-center justify-center">
@@ -217,7 +228,35 @@ const InterviewResults = () => {
                 <span className="text-[10px] px-3 py-1 bg-secondary/10 text-secondary rounded-full font-black tracking-widest uppercase">
                   {result?.source === 'external' ? 'Analyzer' : 'Recorded'}
                 </span>
-                <button type="button" className="material-symbols-outlined text-outline opacity-40 hover:opacity-100 transition-opacity">more_vert</button>
+                <DropdownMenu
+                  label="Aksi transkrip"
+                  buttonClassName="text-outline opacity-60 hover:opacity-100 transition-opacity"
+                  items={[
+                    {
+                      label: 'Salin transkrip',
+                      icon: 'content_copy',
+                      disabled: transcript.length === 0,
+                      onSelect: async () => {
+                        await navigator.clipboard?.writeText(transcriptAsText());
+                        flash('Transkrip disalin.');
+                      },
+                    },
+                    {
+                      label: 'Unduh transkrip (.txt)',
+                      icon: 'download',
+                      disabled: transcript.length === 0,
+                      onSelect: () => {
+                        const blob = new Blob([transcriptAsText()], { type: 'text/plain;charset=utf-8' });
+                        const a = document.createElement('a');
+                        a.href = URL.createObjectURL(blob);
+                        a.download = `transkrip-${String(result?.candidate?.name || 'kandidat').replace(/\s+/g, '-').toLowerCase()}.txt`;
+                        a.click();
+                        URL.revokeObjectURL(a.href);
+                      },
+                    },
+                    { label: 'Cetak / simpan PDF', icon: 'print', onSelect: () => window.print() },
+                  ]}
+                />
               </div>
             </div>
 
@@ -352,6 +391,7 @@ const InterviewResults = () => {
         </div>
         {error && <p className="text-sm font-bold text-error px-2">{error}</p>}
       </div>
+      {flashNode}
     </Layout>
   );
 };

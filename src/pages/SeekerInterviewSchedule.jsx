@@ -2,10 +2,14 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import SeekerLayout from '../components/SeekerLayout';
 import { getMyApplications } from '../lib/seekerApi';
+import { downloadIcs } from '../lib/calendar.js';
+import DropdownMenu from '../components/DropdownMenu.jsx';
+import useFlash from '../components/useFlash.jsx';
 
 const SeekerInterviewSchedule = () => {
   const navigate = useNavigate();
   const [applications, setApplications] = React.useState([]);
+  const [flashNode, flash] = useFlash();
 
   React.useEffect(() => {
     let cancelled = false;
@@ -38,6 +42,7 @@ const SeekerInterviewSchedule = () => {
     status: 'Ready to start',
     icon: 'corporate_fare',
     expiresAt: item.expiresAt,
+    raw: item,
   }));
   const upcomingCount = applications.length;
 
@@ -56,7 +61,16 @@ const SeekerInterviewSchedule = () => {
             </div>
           </div>
           <div className="flex gap-3">
-            <button className="flex items-center gap-2 px-6 py-3 bg-surface-container-highest text-on-surface rounded-xl font-bold hover:bg-surface-container-high transition-all shadow-sm active:scale-95">
+            <button
+              type="button"
+              disabled={applications.length === 0}
+              title="Unduh semua undangan sebagai file kalender (.ics)"
+              onClick={() => {
+                downloadIcs(applications);
+                flash(`${applications.length} undangan ditambahkan ke file kalender.`);
+              }}
+              className="flex items-center gap-2 px-6 py-3 bg-surface-container-highest text-on-surface rounded-xl font-bold hover:bg-surface-container-high transition-all shadow-sm active:scale-95 disabled:opacity-40"
+            >
               <span className="material-symbols-outlined text-lg">sync</span>
               Sync Calendar
             </button>
@@ -159,9 +173,19 @@ const SeekerInterviewSchedule = () => {
                     >
                       Start Interview
                     </button>
-                    <button className="w-12 h-12 flex items-center justify-center rounded-2xl bg-surface-container-low text-on-surface-variant hover:text-primary transition-colors">
-                      <span className="material-symbols-outlined">more_vert</span>
-                    </button>
+                    <DropdownMenu
+                      label={`Aksi untuk ${item.title}`}
+                      buttonClassName="w-12 h-12 flex items-center justify-center rounded-2xl bg-surface-container-low text-on-surface-variant hover:text-primary transition-colors"
+                      items={[
+                        { label: 'Persiapan interview', icon: 'checklist', onSelect: () => navigate(`/seeker/interview/prepare/${item.id}`) },
+                        { label: 'Lihat lowongan', icon: 'work', onSelect: () => navigate(`/seeker/job/${item.jobId}`) },
+                        {
+                          label: 'Tambah ke kalender',
+                          icon: 'event',
+                          onSelect: () => downloadIcs([item.raw], `interview-${item.id}.ics`),
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               ))}
@@ -231,6 +255,7 @@ const SeekerInterviewSchedule = () => {
           </div>
         </div>
       </div>
+      {flashNode}
     </SeekerLayout>
   );
 };

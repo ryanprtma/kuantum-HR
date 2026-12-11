@@ -14,8 +14,8 @@ export async function ensureRecruiterUserId(apiBaseUrl) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      email: "demo@kuantum.local",
-      name: "Demo Recruiter",
+      email: "kuantum-hr-demo@yopmail.com",
+      name: "Rina Kusuma",
     }),
   });
   if (!res.ok) {
@@ -43,9 +43,9 @@ export async function ensureRecruiterUserId(apiBaseUrl) {
 /** Explicit recruiter login (overwrites cached recruiter id). */
 export async function loginRecruiter(apiBaseUrl, email, name = 'Recruiter') {
   const base = apiBaseUrl.replace(/\/$/, '');
-  const normalized = String(email || 'demo@kuantum.local')
+  const normalized = String(email || 'kuantum-hr-demo@yopmail.com')
     .trim()
-    .toLowerCase() || 'demo@kuantum.local';
+    .toLowerCase() || 'kuantum-hr-demo@yopmail.com';
   const res = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

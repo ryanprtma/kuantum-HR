@@ -24,9 +24,7 @@ import JobManagement from './pages/JobManagement';
 import JobApplicantsDetail from './pages/JobApplicantsDetail';
 import CreateAIInterview from './pages/CreateAIInterview';
 import SeekerInterviewAccess from './pages/SeekerInterviewAccess';
-
-// Placeholder for remaining pages
-const Settings = () => <Dashboard />; 
+import Settings from './pages/Settings';
 
 function App() {
   return (

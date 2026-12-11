@@ -1,7 +1,22 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { fetchRecruiterProfile } from '../lib/hrApi.js';
 
 const Sidebar = () => {
+  const navigate = useNavigate();
+  const [name, setName] = React.useState('');
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchRecruiterProfile()
+      .then((p) => {
+        if (!cancelled) setName(p?.name || p?.email || '');
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const navItems = [
     { label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
     { label: 'Jobs', icon: 'work', path: '/jobs' },
@@ -41,8 +56,8 @@ const Sidebar = () => {
         ))}
       </nav>
       <div className="mt-8 p-6 bg-surface-container-low rounded-[2rem] border border-outline-variant/10">
-        <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest mb-4">Sarah Morrison</p>
-        <button className="w-full signature-gradient text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/20 active:scale-95 transition-all">
+        <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest mb-4">{name || 'Recruiter'}</p>
+        <button type="button" onClick={() => navigate('/jobs/new')} className="w-full signature-gradient text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/20 active:scale-95 transition-all">
           New Project
         </button>
       </div>

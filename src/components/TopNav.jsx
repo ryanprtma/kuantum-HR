@@ -4,6 +4,7 @@ import { getApiBaseUrl } from '../lib/apiBase.js';
 import { getSeekerProfile, logoutSeeker } from '../lib/seekerApi.js';
 import { fetchRecruiterProfile } from '../lib/hrApi.js';
 import { logoutRecruiter } from '../lib/recruiterApi.js';
+import NotificationsMenu from './NotificationsMenu.jsx';
 
 function initialsFromName(name, email) {
   const n = String(name || '').trim();
@@ -70,18 +71,27 @@ const TopNav = () => {
         <div className="relative">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
           <input
-            type="text"
+            type="search"
             className="bg-surface-container-low border-none rounded-full pl-10 pr-4 py-1.5 text-sm w-80 focus:ring-2 focus:ring-primary/20 transition-all font-medium"
-            placeholder="Search candidates or jobs..."
+            placeholder={isSeeker ? 'Cari lowongan...' : 'Cari kandidat atau lowongan...'}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              const q = e.currentTarget.value.trim();
+              const base = isSeeker ? '/seeker/marketplace' : '/candidates';
+              navigate(q ? `${base}?q=${encodeURIComponent(q)}` : base);
+            }}
           />
         </div>
       </div>
       <div className="flex items-center gap-4">
-        <button type="button" className="p-2 text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 rounded-full transition-colors relative">
-          <span className="material-symbols-outlined">notifications</span>
-          <span className="absolute top-2 right-2 w-2 h-2 bg-error rounded-full border-2 border-slate-50"></span>
-        </button>
-        <button type="button" className="p-2 text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 rounded-full transition-colors">
+        <NotificationsMenu mode={isSeeker ? 'seeker' : 'recruiter'} />
+        <button
+          type="button"
+          aria-label="Pengaturan"
+          title="Pengaturan"
+          onClick={() => navigate(isSeeker ? '/seeker/profile' : '/settings')}
+          className="p-2 text-slate-500 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 rounded-full transition-colors"
+        >
           <span className="material-symbols-outlined">settings</span>
         </button>
         <button

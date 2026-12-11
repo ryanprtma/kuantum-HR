@@ -197,12 +197,12 @@ const JobApplicantsDetail = () => {
         </section>
 
         <nav className="flex items-center gap-10 border-b border-outline-variant/10">
-          <button
-            type="button"
+          <span
+            aria-current="page"
             className="text-sm font-black uppercase tracking-widest pb-6 -mb-[1px] transition-all text-primary border-b-2 border-primary"
           >
             Pelamar ({totalApplicants})
-          </button>
+          </span>
           <Link
             to={`/interviews?jobId=${encodeURIComponent(String(id))}`}
             className="text-sm font-black uppercase tracking-widest pb-6 text-on-surface-variant hover:text-primary transition-colors"

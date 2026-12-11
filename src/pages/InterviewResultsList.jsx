@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { fetchInterviewList } from '../lib/hrApi.js';
+import DropdownMenu from '../components/DropdownMenu.jsx';
 
 const PAGE_SIZE = 10;
 
@@ -19,12 +20,20 @@ const InterviewResultsList = () => {
   const [total, setTotal] = React.useState(0);
   const [totalPages, setTotalPages] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
+  const [completedOnly, setCompletedOnly] = React.useState(false);
+  const [filter, setFilter] = React.useState('');
+  const shown = React.useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return q
+      ? results.filter((r) => [r.name, r.job, r.status].some((v) => String(v || '').toLowerCase().includes(q)))
+      : results;
+  }, [results, filter]);
 
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const res = await fetchInterviewList({ completedOnly: false, page, pageSize: PAGE_SIZE }).catch(() => ({
+      const res = await fetchInterviewList({ completedOnly, page, pageSize: PAGE_SIZE }).catch(() => ({
         items: [],
         total: 0,
         page: 1,
@@ -41,7 +50,7 @@ const InterviewResultsList = () => {
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, completedOnly]);
 
   const rangeStart = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const rangeEnd = Math.min(page * PAGE_SIZE, total);
@@ -123,11 +132,18 @@ const InterviewResultsList = () => {
              <div className="flex items-center gap-4 bg-surface-container-low p-2 rounded-2xl w-full md:w-[400px]">
                 <div className="flex-1 flex items-center gap-3 px-4 py-2">
                    <span className="material-symbols-outlined text-outline">search</span>
-                   <input className="bg-transparent border-none focus:ring-0 text-sm font-bold w-full placeholder:text-outline/40" placeholder="Filter listing..." />
+                   <input className="bg-transparent border-none focus:ring-0 text-sm font-bold w-full placeholder:text-outline/40" placeholder="Filter listing..." type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
                 </div>
-                <button className="p-3 bg-white rounded-xl shadow-sm border border-outline-variant/5">
-                   <span className="material-symbols-outlined">tune</span>
-                </button>
+                <DropdownMenu
+                  label="Filter status interview"
+                  buttonClassName={`p-3 rounded-xl shadow-sm border border-outline-variant/5 ${completedOnly ? 'bg-primary text-white' : 'bg-white'}`}
+                  items={[
+                    { label: 'Semua interview', icon: completedOnly ? undefined : 'check', onSelect: () => { setPage(1); setCompletedOnly(false); } },
+                    { label: 'Hanya yang selesai', icon: completedOnly ? 'check' : undefined, onSelect: () => { setPage(1); setCompletedOnly(true); } },
+                  ]}
+                >
+                  <span className="material-symbols-outlined">tune</span>
+                </DropdownMenu>
              </div>
           </div>
 
@@ -149,14 +165,14 @@ const InterviewResultsList = () => {
                       Loading interviews…
                     </td>
                   </tr>
-                ) : results.length === 0 ? (
+                ) : shown.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-10 py-16 text-center text-on-surface-variant text-sm font-bold">
-                      No interviews in the pipeline yet.
+                      {results.length === 0 ? 'No interviews in the pipeline yet.' : 'Tidak ada yang cocok dengan filter.'}
                     </td>
                   </tr>
                 ) : (
-                  results.map((r) => (
+                  shown.map((r) => (
                     <tr 
                       key={String(r.id)} 
                       onClick={() => navigate(resultsDetailPath(r))}
@@ -194,7 +210,14 @@ const InterviewResultsList = () => {
                         {r.date}
                       </td>
                       <td className="px-10 py-8 text-right">
-                         <button type="button" className="px-6 py-3 bg-white rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/10 shadow-sm">
+                         <button
+                           type="button"
+                           onClick={(e) => {
+                             e.stopPropagation();
+                             navigate(resultsDetailPath(r));
+                           }}
+                           className="px-6 py-3 bg-white rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/10 shadow-sm"
+                         >
                             View Deep Analysis
                          </button>
                       </td>

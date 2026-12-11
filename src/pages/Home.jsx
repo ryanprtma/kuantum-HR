@@ -18,9 +18,7 @@ const Home = () => {
           </div>
           <div className="flex items-center gap-4">
             <Link to="/login" className="text-sm font-bold text-on-surface-variant hover:text-primary transition-colors px-4 py-2">Log In</Link>
-            <Link to="/dashboard" className="px-6 py-2.5 signature-gradient text-white font-bold rounded-xl shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all text-sm">
-              Start Free Trial
-            </Link>
+
           </div>
         </div>
       </nav>
@@ -43,9 +41,9 @@ const Home = () => {
             <Link to="/dashboard" className="w-full sm:w-auto px-10 py-5 signature-gradient text-white font-bold rounded-2xl shadow-2xl shadow-primary/30 hover:scale-[1.05] active:scale-[0.95] transition-all text-lg">
               Launch Dashboard
             </Link>
-            <button className="w-full sm:w-auto px-10 py-5 bg-white text-on-surface font-bold rounded-2xl shadow-xl hover:bg-surface-bright transition-all text-lg border border-outline-variant/10">
-              Book a Demo
-            </button>
+            <Link to="/login" className="w-full sm:w-auto px-10 py-5 bg-white text-on-surface font-bold rounded-2xl shadow-xl hover:bg-surface-bright transition-all text-lg border border-outline-variant/10">
+              Try the Demo
+            </Link>
           </div>
         </div>
         

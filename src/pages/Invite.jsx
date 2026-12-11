@@ -2,7 +2,26 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { fetchPublicJobs } from '../lib/publicJobsApi.js';
-import { fetchCandidates, inviteCandidateToJob } from '../lib/hrApi.js';
+import {
+  createInterviewSession,
+  fetchCandidates,
+  inviteCandidateToJob,
+  parseCandidateCsv,
+  sendInvitationEmail,
+} from '../lib/hrApi.js';
+import useFlash from '../components/useFlash.jsx';
+import { inviteEmailMessage } from '../lib/inviteMessages.js';
+
+/** Tambahkan kandidat ke lowongan; bila diminta, langsung buat sesi (kuantum-api mengirim email undangan). */
+async function inviteOne({ name, email, jobId, withSession }) {
+  const app = await inviteCandidateToJob({ name, email, jobId });
+  if (!withSession) return { app, email: null };
+  if (app?.sessionId) {
+    return { app, email: await sendInvitationEmail(app.sessionId, { reminder: false }) };
+  }
+  const session = await createInterviewSession(app.applicationId);
+  return { app, email: session?.invitationEmail ?? null };
+}
 
 const Invite = () => {
   const [candidateName, setCandidateName] = React.useState('');
@@ -12,6 +31,87 @@ const Invite = () => {
   const [candidates, setCandidates] = React.useState([]);
   const [error, setError] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
+  const [withSession, setWithSession] = React.useState(true);
+  const [queueFilter, setQueueFilter] = React.useState('');
+  const [busyId, setBusyId] = React.useState('');
+  const [bulkStatus, setBulkStatus] = React.useState('');
+  const fileRef = React.useRef(null);
+  const [flashNode, flash] = useFlash();
+
+  const visibleQueue = React.useMemo(() => {
+    const q = queueFilter.trim().toLowerCase();
+    return q
+      ? candidates.filter((c) => [c.name, c.email, c.job].some((v) => String(v || '').toLowerCase().includes(q)))
+      : candidates;
+  }, [candidates, queueFilter]);
+
+  const pending = candidates.filter((c) => c.status === 'Invited' || c.status === 'In Progress');
+
+  const redispatch = async (c) => {
+    setBusyId(String(c.id));
+    try {
+      const m = inviteEmailMessage(await sendInvitationEmail(c.id, { reminder: true }));
+      flash(m.text, m.tone);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : 'Gagal mengirim email', 'error');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const remindAll = async () => {
+    if (pending.length === 0) {
+      flash('Tidak ada kandidat yang menunggu interview.');
+      return;
+    }
+    setBusyId('all');
+    let sent = 0;
+    let failed = 0;
+    for (const c of pending) {
+      try {
+        const r = await sendInvitationEmail(c.id, { reminder: true });
+        if (r?.sent) sent += 1;
+        else failed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBusyId('');
+    flash(`Pengingat terkirim: ${sent}, gagal: ${failed}.`, failed ? 'error' : 'ok');
+  };
+
+  const onCsv = async (file) => {
+    if (!file) return;
+    const rows = parseCandidateCsv(await file.text());
+    if (rows.length === 0) {
+      flash('CSV kosong. Format per baris: nama,email', 'error');
+      return;
+    }
+    if (!jobId) {
+      flash('Pilih lowongan tujuan dulu.', 'error');
+      return;
+    }
+    let ok = 0;
+    let mailed = 0;
+    const errors = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      setBulkStatus(`Mengimpor ${i + 1}/${rows.length}…`);
+      try {
+        const r = await inviteOne({ ...rows[i], jobId, withSession });
+        ok += 1;
+        if (r.email?.sent) mailed += 1;
+      } catch (e) {
+        errors.push(`${rows[i].email}: ${e instanceof Error ? e.message : 'gagal'}`);
+      }
+    }
+    setBulkStatus('');
+    if (fileRef.current) fileRef.current.value = '';
+    await reload();
+    flash(
+      `Impor selesai: ${ok}/${rows.length} kandidat${withSession ? `, ${mailed} email terkirim` : ''}.${errors.length ? ` Gagal: ${errors[0]}` : ''}`,
+      errors.length ? 'error' : 'ok',
+    );
+  };
 
   const reload = React.useCallback(async () => {
     const rows = await fetchCandidates();
@@ -53,9 +153,22 @@ const Invite = () => {
              <Link to="/candidates" className="px-8 py-4 bg-surface-container-low text-on-surface font-black rounded-2xl hover:bg-surface-dim transition-all text-sm uppercase tracking-widest active:scale-95">
               Back to Hub
             </Link>
-            <button type="button" className="px-8 py-4 bg-primary text-white font-black rounded-2xl shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all text-sm uppercase tracking-widest flex items-center gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={(e) => void onCsv(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              disabled={Boolean(bulkStatus)}
+              title="CSV dengan kolom: nama,email"
+              onClick={() => fileRef.current?.click()}
+              className="px-8 py-4 bg-primary text-white font-black rounded-2xl shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all text-sm uppercase tracking-widest flex items-center gap-2 disabled:opacity-60"
+            >
               <span className="material-symbols-outlined text-lg">upload_file</span>
-              Bulk CSV Import
+              {bulkStatus || 'Bulk CSV Import'}
             </button>
           </div>
         </header>
@@ -96,16 +209,37 @@ const Invite = () => {
               </div>
             </div>
 
+            <label className="mt-8 flex items-start gap-3 text-sm font-bold text-on-surface-variant cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1 rounded"
+                checked={withSession}
+                onChange={(e) => setWithSession(e.target.checked)}
+              />
+              Langsung buat sesi interview AI dan kirim email undangan
+            </label>
             <button
+              type="button"
               onClick={async () => {
                 try {
                   setError('');
+                  if (!candidateEmail.trim()) {
+                    setError('Email kandidat wajib diisi.');
+                    return;
+                  }
                   setSubmitting(true);
-                  await inviteCandidateToJob({
+                  const r = await inviteOne({
                     name: candidateName.trim(),
                     email: candidateEmail.trim().toLowerCase(),
                     jobId,
+                    withSession,
                   });
+                  if (withSession) {
+                    const m = inviteEmailMessage(r.email);
+                    flash(m.text, m.tone);
+                  } else {
+                    flash('Kandidat ditambahkan ke lamaran.');
+                  }
                   setCandidateName('');
                   setCandidateEmail('');
                   await reload();
@@ -118,7 +252,7 @@ const Invite = () => {
               disabled={submitting}
               className="mt-12 w-full signature-gradient text-white py-5 rounded-[1.8rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl shadow-primary/30 hover:scale-[1.02] transition-all active:scale-95"
             >
-              {submitting ? 'Menyimpan...' : 'Tambah ke lamaran'}
+              {submitting ? 'Menyimpan...' : withSession ? 'Undang & kirim email' : 'Tambah ke lamaran'}
             </button>
             {jobId ? (
               <Link
@@ -138,7 +272,7 @@ const Invite = () => {
               </div>
               <div className="flex items-center gap-4 bg-white/40 backdrop-blur-md px-6 py-2 rounded-full border border-outline-variant/10 shadow-inner">
                 <span className="material-symbols-outlined text-[18px] text-on-surface-variant opacity-60">search</span>
-                <input className="bg-transparent border-none focus:ring-0 text-xs font-bold w-48 placeholder:text-on-surface-variant/30" placeholder="Filter queue..." type="text" />
+                <input className="bg-transparent border-none focus:ring-0 text-xs font-bold w-48 placeholder:text-on-surface-variant/30" placeholder="Filter queue..." type="search" value={queueFilter} onChange={(e) => setQueueFilter(e.target.value)} />
               </div>
             </div>
             
@@ -153,7 +287,7 @@ const Invite = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/5">
-                  {candidates.map((c, i) => (
+                  {visibleQueue.map((c, i) => (
                     <tr key={i} className="hover:bg-white/40 transition-colors group">
                       <td className="px-10 py-6">
                         <div className="flex items-center gap-5">
@@ -182,9 +316,15 @@ const Invite = () => {
                         {c.date || ''}
                       </td>
                       <td className="px-10 py-6 text-right">
-                        <button className="text-primary font-black text-[10px] uppercase tracking-widest hover:underline flex items-center justify-end gap-1 ml-auto group-hover:gap-2 transition-all">
+                        <button
+                          type="button"
+                          disabled={c.status === 'Completed' || busyId === String(c.id) || busyId === 'all'}
+                          title={c.status === 'Completed' ? 'Interview sudah selesai' : 'Kirim ulang email undangan'}
+                          onClick={() => void redispatch(c)}
+                          className="text-primary font-black text-[10px] uppercase tracking-widest hover:underline flex items-center justify-end gap-1 ml-auto group-hover:gap-2 transition-all disabled:opacity-30 disabled:no-underline"
+                        >
                           <span className="material-symbols-outlined text-[16px]">refresh</span>
-                          Re-dispatch
+                          {busyId === String(c.id) ? 'Mengirim…' : 'Re-dispatch'}
                         </button>
                       </td>
                     </tr>
@@ -194,12 +334,15 @@ const Invite = () => {
             </div>
 
             <div className="p-10 text-center">
-              <p className="text-[10px] font-black text-on-surface-variant opacity-40 uppercase tracking-[0.3em]">Viewing 3 Recent Dispatches</p>
+              <p className="text-[10px] font-black text-on-surface-variant opacity-40 uppercase tracking-[0.3em]">
+                Viewing {visibleQueue.length} of {candidates.length} dispatches
+              </p>
             </div>
           </div>
         </div>
         
         {error && <p className="text-sm font-bold text-error">{error}</p>}
+        {flashNode}
 
         {/* Support Card */}
         <div className="bg-surface-container-low p-10 rounded-[2.8rem] border border-outline-variant/10 shadow-sm flex items-center justify-between group">
@@ -208,12 +351,19 @@ const Invite = () => {
                 <span className="material-symbols-outlined text-3xl">mail</span>
               </div>
               <div>
-                <h4 className="text-xl font-black text-on-surface tracking-tight leading-none mb-2">Automated Follow-ups</h4>
-                <p className="text-sm text-on-surface-variant font-medium opacity-60">The AI agent will automatically send three follow-up reminders to non-responsive candidates.</p>
+                <h4 className="text-xl font-black text-on-surface tracking-tight leading-none mb-2">Follow-up Reminders</h4>
+                <p className="text-sm text-on-surface-variant font-medium opacity-60">
+                  Kirim email pengingat ke {pending.length} kandidat yang belum menyelesaikan interview.
+                </p>
               </div>
            </div>
-           <button className="px-6 py-3 bg-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/10 shadow-sm">
-             Configure Interval
+           <button
+             type="button"
+             disabled={busyId === 'all'}
+             onClick={() => void remindAll()}
+             className="px-6 py-3 bg-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/10 shadow-sm disabled:opacity-50"
+           >
+             {busyId === 'all' ? 'Mengirim…' : 'Send Reminders Now'}
            </button>
         </div>
       </div>

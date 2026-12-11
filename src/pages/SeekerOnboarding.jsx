@@ -193,8 +193,8 @@ const SeekerOnboarding = () => {
                 >
                   Go to Dashboard
                 </button>
-                <button className="px-10 py-5 rounded-2xl bg-surface-container-low text-on-surface font-black hover:bg-surface-container-high transition-all uppercase tracking-widest text-xs">
-                  View Public Profile
+                <button type="button" onClick={() => navigate('/seeker/profile')} className="px-10 py-5 rounded-2xl bg-surface-container-low text-on-surface font-black hover:bg-surface-container-high transition-all uppercase tracking-widest text-xs">
+                  View Profile
                 </button>
               </div>
 

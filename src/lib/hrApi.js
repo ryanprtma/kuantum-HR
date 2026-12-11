@@ -11,7 +11,12 @@ async function parseJson(res) {
 
 export async function fetchDashboard() {
   const base = getApiBaseUrl();
-  return parseJson(await fetch(`${base}/api/dashboard`));
+  const recruiterId = await ensureRecruiterUserId(base).catch(() => null);
+  return parseJson(
+    await fetch(`${base}/api/dashboard`, {
+      headers: recruiterId ? { "X-User-Id": recruiterId } : {},
+    }),
+  );
 }
 
 export async function fetchCandidates() {
@@ -210,4 +215,68 @@ export async function fetchRecruiterProfile() {
       headers: recruiterAuthHeaders(recruiterId),
     }),
   );
+}
+
+/**
+ * Kirim (ulang) email undangan interview untuk sebuah sesi.
+ * Mengembalikan { sent, provider, to, accessCode, interviewUrl, error? } — `sent` false bila
+ * provider email belum dikonfigurasi di kuantum-api.
+ */
+export async function sendInvitationEmail(sessionId, { reminder = true } = {}) {
+  const base = getApiBaseUrl();
+  const recruiterId = await ensureRecruiterUserId(base);
+  const res = await fetch(
+    `${base}/api/sessions/${encodeURIComponent(sessionId)}/invite-email`,
+    {
+      method: "POST",
+      headers: recruiterAuthHeaders(recruiterId),
+      body: JSON.stringify({ reminder }),
+    },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && !data?.provider) {
+    throw new Error(data?.error || `Gagal mengirim email (${res.status})`);
+  }
+  return data;
+}
+
+/** Status layanan kuantum-api, termasuk konfigurasi email ({ email: { provider, configured, from } }). */
+export async function fetchApiHealth() {
+  const base = getApiBaseUrl();
+  return parseJson(await fetch(`${base}/health`));
+}
+
+/** Perbarui profil user yang sedang login (nama, preferensi industri). */
+export async function updateRecruiterProfile(fields) {
+  const base = getApiBaseUrl();
+  const recruiterId = await ensureRecruiterUserId(base);
+  return parseJson(
+    await fetch(`${base}/api/users/me`, {
+      method: "PATCH",
+      headers: recruiterAuthHeaders(recruiterId),
+      body: JSON.stringify(fields),
+    }),
+  );
+}
+
+/** Buat sesi interview AI untuk sebuah lamaran (kuantum-api juga mengirim email undangan). */
+export async function createInterviewSession(jobApplicantId, options = {}) {
+  const base = getApiBaseUrl();
+  const recruiterId = await ensureRecruiterUserId(base);
+  return parseJson(
+    await fetch(`${base}/api/sessions`, {
+      method: "POST",
+      headers: recruiterAuthHeaders(recruiterId),
+      body: JSON.stringify({ jobApplicantId, ...options }),
+    }),
+  );
+}
+
+/** Parse CSV sederhana "nama,email" (baris header opsional). */
+export function parseCandidateCsv(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.split(/[;,]/).map((c) => c.trim().replace(/^"|"$/g, "")))
+    .filter((cols) => cols.length >= 2 && /@/.test(cols[1]))
+    .map(([name, email]) => ({ name: name || email.split("@")[0], email: email.toLowerCase() }));
 }

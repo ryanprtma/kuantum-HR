@@ -142,8 +142,12 @@ const SeekerDashboard = () => {
                       ) : String(app.status) === 'applied' ? (
                         <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">—</span>
                       ) : (
-                        <button type="button" className="p-2 text-on-surface-variant hover:text-primary transition-colors">
-                          <span className="material-symbols-outlined">more_horiz</span>
+                        <button
+                          type="button"
+                          onClick={() => navigate(app.sessionId ? `/seeker/interview/prepare/${app.id}` : '/seeker/schedule')}
+                          className="px-6 py-2.5 bg-surface-container-low text-on-surface rounded-xl text-xs font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all"
+                        >
+                          {String(app.status) === 'in_progress' ? 'Continue' : 'Details'}
                         </button>
                       )}
                     </td>

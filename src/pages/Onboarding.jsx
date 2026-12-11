@@ -1,9 +1,45 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { fetchRecruiterProfile, updateRecruiterProfile } from '../lib/hrApi.js';
 
 const Onboarding = () => {
     const navigate = useNavigate();
+    const [fullName, setFullName] = React.useState('');
+    const [jobTitle, setJobTitle] = React.useState('');
+    const [industry, setIndustry] = React.useState('');
+    const [saving, setSaving] = React.useState(false);
+    const [error, setError] = React.useState('');
+
+    React.useEffect(() => {
+        let cancelled = false;
+        fetchRecruiterProfile()
+            .then((p) => {
+                if (cancelled) return;
+                setFullName(p?.name || '');
+                setIndustry(p?.industry_preference || p?.industryPreference || '');
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const saveAndContinue = async () => {
+        setSaving(true);
+        setError('');
+        try {
+            const fields = {};
+            if (fullName.trim()) fields.name = fullName.trim();
+            if (industry) fields.industryPreference = industry;
+            if (Object.keys(fields).length) await updateRecruiterProfile(fields);
+            navigate('/dashboard');
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Gagal menyimpan profil');
+        } finally {
+            setSaving(false);
+        }
+    };
 
   return (
     <div className="min-h-screen bg-surface flex items-center justify-center p-6 relative overflow-hidden font-sans">
@@ -57,7 +93,9 @@ const Onboarding = () => {
                                 <input 
                                     className="w-full bg-surface-container-low border-none rounded-2xl p-5 text-sm font-bold focus:ring-4 focus:ring-primary/10 transition-all" 
                                     placeholder="Sarah Morrison" 
-                                    type="text" 
+                                    type="text"
+                                    value={fullName}
+                                    onChange={(e) => setFullName(e.target.value)} 
                                 />
                             </div>
                             <div className="space-y-2 group">
@@ -65,14 +103,22 @@ const Onboarding = () => {
                                 <input 
                                     className="w-full bg-surface-container-low border-none rounded-2xl p-5 text-sm font-bold focus:ring-4 focus:ring-primary/10 transition-all" 
                                     placeholder="Head of Talent Acquisition" 
-                                    type="text" 
+                                    type="text"
+                                    value={jobTitle}
+                                    onChange={(e) => setJobTitle(e.target.value)} 
                                 />
                             </div>
                             <div className="space-y-4">
                                 <label className="text-[10px] font-black uppercase tracking-widest text-outline ml-1">Preferred Industry</label>
                                 <div className="flex flex-wrap gap-2">
                                     {['Engineering', 'Design', 'Product', 'Marketing', 'Sales'].map(tag => (
-                                        <button key={tag} className="px-5 py-3 rounded-2xl bg-surface-container-low hover:bg-primary/10 hover:text-primary border border-outline-variant/10 text-xs font-bold transition-all">
+                                        <button
+                                            key={tag}
+                                            type="button"
+                                            aria-pressed={industry === tag}
+                                            onClick={() => setIndustry(industry === tag ? '' : tag)}
+                                            className={`px-5 py-3 rounded-2xl border border-outline-variant/10 text-xs font-bold transition-all ${industry === tag ? 'bg-primary text-white' : 'bg-surface-container-low hover:bg-primary/10 hover:text-primary'}`}
+                                        >
                                             {tag}
                                         </button>
                                     ))}
@@ -80,13 +126,16 @@ const Onboarding = () => {
                             </div>
                         </div>
 
+                        {error && <p className="text-sm font-bold text-error">{error}</p>}
                         <div className="pt-6 flex justify-between items-center">
-                            <button className="text-xs font-black uppercase tracking-widest text-on-surface-variant hover:text-on-surface transition-colors">Skip for now</button>
+                            <button type="button" onClick={() => navigate('/dashboard')} className="text-xs font-black uppercase tracking-widest text-on-surface-variant hover:text-on-surface transition-colors">Skip for now</button>
                             <button 
-                                onClick={() => navigate('/dashboard')}
+                                type="button"
+                                disabled={saving}
+                                onClick={() => void saveAndContinue()}
                                 className="px-10 py-4 signature-gradient text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/20 flex items-center gap-3 active:scale-95 transition-all group"
                             >
-                                <span>Continue</span>
+                                <span>{saving ? 'Saving…' : 'Continue'}</span>
                                 <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
                             </button>
                         </div>

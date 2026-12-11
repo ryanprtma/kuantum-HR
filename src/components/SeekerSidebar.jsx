@@ -1,6 +1,6 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
-import { getMyApplications } from "../lib/seekerApi.js";
+import { getMyApplications, getSeekerProfile } from "../lib/seekerApi.js";
 import { getHrAiAnalyzerBaseUrl } from "../lib/apiBase.js";
 
 function parseTime(value) {
@@ -34,6 +34,19 @@ const SeekerSidebar = () => {
   const [cvFile, setCvFile] = useState(null);
   const [isPosting, setIsPosting] = useState(false);
   const [postStatus, setPostStatus] = useState("");
+  const [seekerName, setSeekerName] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    getSeekerProfile()
+      .then((p) => {
+        if (!cancelled) setSeekerName(p?.name || p?.email || "");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const navItems = [
     { label: "Marketplace", icon: "explore", path: "/seeker/marketplace" },
     {
@@ -70,7 +83,7 @@ const SeekerSidebar = () => {
 
       const form = new FormData();
       form.append("applicationId", String(latest.id));
-      form.append("seekerName", "Andi Pratama");
+      form.append("seekerName", seekerName || "Kandidat");
       form.append(
         "jobs",
         JSON.stringify([
@@ -160,7 +173,7 @@ const SeekerSidebar = () => {
       </nav>
       <div className="mt-8 p-6 bg-surface-container-low rounded-[2rem] border border-outline-variant/10">
         <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest mb-4">
-          Andi Pratama
+          {seekerName || "Kandidat"}
         </p>
         <button
           type="button"
