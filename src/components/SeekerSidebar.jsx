@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { getMyApplications } from "../lib/seekerApi.js";
+import { getHrAiAnalyzerBaseUrl } from "../lib/apiBase.js";
 
 function parseTime(value) {
   const t = Number(new Date(value || 0));
@@ -102,7 +103,7 @@ const SeekerSidebar = () => {
       form.append("cvFile", cvFile, cvFile.name);
 
       const res = await fetch(
-        "https://hrisaianalyzer-production.up.railway.app/recommend-jobs",
+        `${getHrAiAnalyzerBaseUrl()}/recommend-jobs`,
         {
         method: "POST",
         body: form,
