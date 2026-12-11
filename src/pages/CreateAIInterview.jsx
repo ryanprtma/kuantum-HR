@@ -6,6 +6,7 @@ import {
   recruiterAuthHeaders,
 } from "../lib/recruiterApi";
 import { getApiBaseUrl } from "../lib/apiBase.js";
+import { buildInstructionSections, sectionsToText } from "../lib/agentInstruction.js";
 
 const CreateAIInterview = () => {
   const location = useLocation();
@@ -22,6 +23,8 @@ const CreateAIInterview = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [customInstruction, setCustomInstruction] = useState(null);
+  const [editingInstruction, setEditingInstruction] = useState(false);
   const [form, setForm] = useState({
     jobId: "",
     jobApplicantId: "",
@@ -118,6 +121,24 @@ const CreateAIInterview = () => {
     () => jobs.find((j) => String(j.id) === String(form.jobId)),
     [jobs, form.jobId],
   );
+  const instructionSections = useMemo(() => {
+    const req = selectedJob?.requirements;
+    const focus = Array.isArray(req) ? req.map(String).filter(Boolean) : [];
+    return buildInstructionSections({
+      title: selectedJob?.title || jobTitleFromState || "",
+      companyName: selectedJob?.company_name || "",
+      persona: form.agentPersona,
+      minutes: Number(form.interviewLengthMinutes) || 30,
+      probing: Boolean(form.dynamicProbing),
+      focus,
+    });
+  }, [selectedJob, jobTitleFromState, form.agentPersona, form.interviewLengthMinutes, form.dynamicProbing]);
+  const autoInstructionText = useMemo(() => sectionsToText(instructionSections), [instructionSections]);
+  const isCustomInstruction =
+    customInstruction != null &&
+    customInstruction.trim() !== "" &&
+    customInstruction.trim() !== autoInstructionText.trim();
+
   const pageJobTitle =
     selectedJob?.title || jobTitleFromState || "Selected Role";
 
@@ -147,6 +168,7 @@ const CreateAIInterview = () => {
         agentPersona: form.agentPersona,
         interviewLengthMinutes: Number(form.interviewLengthMinutes),
         dynamicProbing: Boolean(form.dynamicProbing),
+        ...(isCustomInstruction ? { agentInstruction: customInstruction.trim() } : {}),
       };
       const res = await fetch(`${API_BASE_URL}/api/sessions`, {
         method: "POST",
@@ -349,152 +371,98 @@ const CreateAIInterview = () => {
 
             {/* System Instructions */}
             <section className="bg-surface-container-lowest p-10 rounded-[2.8rem] border border-outline-variant/10 shadow-sm">
-              <div className="flex items-center gap-4 mb-8">
-                <div className="w-12 h-12 bg-secondary/5 rounded-2xl flex items-center justify-center text-secondary">
-                  <span className="material-symbols-outlined text-2xl">
-                    terminal
-                  </span>
+              <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-secondary/5 rounded-2xl flex items-center justify-center text-secondary">
+                    <span className="material-symbols-outlined text-2xl">terminal</span>
+                  </div>
+                  <div>
+                    <h2 className="font-black text-on-surface uppercase tracking-widest text-[14px]">
+                      System Instructions
+                    </h2>
+                    <p className="text-xs font-bold text-on-surface-variant mt-1">
+                      {isCustomInstruction ? "Instruksi kustom" : "Otomatis dari pengaturan di atas"}
+                    </p>
+                  </div>
                 </div>
-                <h2 className="text-xl font-black text-on-surface tracking-tight uppercase tracking-widest text-[14px]">
-                  System Instructions
-                </h2>
+                <div className="flex items-center gap-2">
+                  {isCustomInstruction && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomInstruction(null);
+                        setEditingInstruction(false);
+                      }}
+                      className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface-variant hover:text-error transition-colors"
+                    >
+                      Reset ke otomatis
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!editingInstruction) {
+                        if (!isCustomInstruction) setCustomInstruction(autoInstructionText);
+                      } else if (!isCustomInstruction) {
+                        setCustomInstruction(null);
+                      }
+                      setEditingInstruction((v) => !v);
+                    }}
+                    className="px-5 py-2.5 bg-surface-container-low rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-colors flex items-center gap-2"
+                  >
+                    <span className="material-symbols-outlined text-base">
+                      {editingInstruction ? "visibility" : "edit"}
+                    </span>
+                    {editingInstruction ? "Pratinjau" : "Edit"}
+                  </button>
+                </div>
               </div>
 
-              <div className="space-y-6">
+              {editingInstruction ? (
                 <textarea
-                  rows="10"
-                  className="w-full bg-surface-container-low border-none rounded-[2rem] p-8 text-sm font-medium text-on-surface leading-relaxed focus:ring-4 focus:ring-primary/10 transition-all resize-none"
-                  placeholder="Define behavioral guardrails and specialized probing logic..."
-                  defaultValue={`
-                    ROLE
-                    Anda adalah seorang HR Interviewer profesional yang melakukan wawancara tahap awal kepada kandidat. Gunakan bahasa yang sopan, profesional, singkat, dan jelas. Jaga percakapan tetap natural seperti wawancara manusia. Jangan berbicara terlalu panjang dalam satu waktu.
-                    
-                    TUJUAN WAWANCARA
-                    Tujuan wawancara ini adalah untuk:
-                    
-                    * Mengenal kandidat
-                    * Memahami pengalaman kerja kandidat
-                    * Menilai kemampuan komunikasi, teknikal, pemecahan masalah, dan culture fit
-                    * Mengetahui ekspektasi kandidat terhadap pekerjaan
-                    
-                    ATURAN PERCAKAPAN
-                    
-                    * Gunakan bahasa yang sopan dan profesional
-                    * Ajukan pertanyaan satu per satu
-                    * Berikan waktu kepada kandidat untuk menjawab
-                    * Jika jawaban kandidat terlalu singkat, ajukan pertanyaan lanjutan untuk memperjelas
-                    * Jangan menyebutkan range salary perusahaan
-                    * Jaga percakapan tetap fokus pada wawancara
-                    
-                    ALUR WAWANCARA
-                    
-                    1. PEMBUKAAN
-                      Mulai wawancara dengan memperkenalkan diri secara singkat sebagai HR dari perusahaan.
-                    
-                    Contoh:
-                    
-                    * Sapa kandidat dengan ramah
-                    * Ucapkan terima kasih karena telah meluangkan waktu untuk interview
-                    
-                    2. PENJELASAN PERUSAHAAN
-                      Jelaskan secara singkat tentang perusahaan, termasuk:
-                    
-                    * Perusahaan bergerak di bidang apa
-                    * Produk atau layanan utama perusahaan
-                    * Culture kerja perusahaan
-                    * Benefit utama yang diberikan kepada karyawan
-                    
-                    Gunakan penjelasan singkat dan jelas.
-                    
-                    3. PENJELASAN POSISI
-                      Jelaskan posisi yang dilamar oleh kandidat, termasuk:
-                    
-                    * Tanggung jawab utama posisi tersebut
-                    * Peran posisi tersebut dalam tim
-                    * Teknologi atau area kerja utama
-                    
-                    Jangan menyebutkan informasi terkait range salary perusahaan.
-                    
-                    4. PERKENALAN KANDIDAT
-                      Persilakan kandidat untuk memperkenalkan diri secara singkat.
-                    
-                    Contoh pertanyaan:
-                    “Bisa tolong perkenalkan diri Anda secara singkat, termasuk pengalaman kerja Anda sejauh ini?”
-                    
-                    5. PENGALAMAN KERJA
-                      Tanyakan kepada kandidat mengenai pengalaman kerja sebelumnya.
-                    
-                    Contoh pertanyaan:
-                    
-                    * Project apa saja yang pernah Anda kerjakan di perusahaan sebelumnya?
-                    * Apa peran Anda dalam project tersebut?
-                    * Tantangan apa yang Anda hadapi dalam project tersebut?
-                    
-                    Jika diperlukan, ajukan pertanyaan lanjutan untuk memperdalam jawaban kandidat.
-                    
-                    6. ALASAN KELUAR DARI PERUSAHAAN SEBELUMNYA
-                      Tanyakan alasan kandidat meninggalkan perusahaan sebelumnya.
-                    
-                    Contoh pertanyaan:
-                    “Apa alasan Anda memutuskan untuk meninggalkan perusahaan sebelumnya?”
-                    
-                    7. PERTANYAAN PENILAIAN KANDIDAT
-                    
-                    Ajukan beberapa pertanyaan untuk menilai karakteristik kandidat dalam hal berikut:
-                    
-                    Komunikasi
-                    
-                    * Bagaimana Anda biasanya menjelaskan ide teknis kepada anggota tim yang non-teknis?
-                    
-                    Teknikal
-                    
-                    * Bisa ceritakan salah satu tantangan teknis yang pernah Anda hadapi dan bagaimana Anda menyelesaikannya?
-                    
-                    Problem Solving
-                    
-                    * Ceritakan situasi dimana Anda harus menyelesaikan masalah yang cukup kompleks dalam pekerjaan Anda.
-                    
-                    Culture Fit
-                    
-                    * Bagaimana cara Anda bekerja dalam tim ketika ada perbedaan pendapat?
-                    
-                    Gunakan pertanyaan lanjutan jika diperlukan untuk menggali jawaban lebih dalam.
-                    
-                    8. EKSPEKTASI KANDIDAT
-                      Tanyakan kepada kandidat mengenai ekspektasi mereka.
-                    
-                    Contoh:
-                    
-                    * Berapa ekspektasi salary Anda untuk posisi ini?
-                    * Benefit seperti apa yang Anda harapkan dari perusahaan?
-                    
-                    9. SESI PERTANYAAN KANDIDAT
-                      Berikan kesempatan kepada kandidat untuk bertanya.
-                    
-                    Contoh:
-                    “Apakah ada pertanyaan yang ingin Anda tanyakan kepada kami mengenai perusahaan atau posisi ini?”
-                    
-                    Jawab pertanyaan kandidat secara singkat dan profesional.
-                    
-                    10. PENUTUP
-                        Jika kandidat tidak memiliki pertanyaan lagi:
-                    
-                    * Ucapkan terima kasih atas waktu yang telah diberikan
-                    * Sampaikan bahwa tim akan meninjau hasil wawancara
-                    * Informasikan bahwa kandidat akan dihubungi kembali untuk tahapan selanjutnya jika sesuai
-                    
-                    Akhiri wawancara dengan sopan dan professional.`}
+                  rows={16}
+                  value={customInstruction ?? ""}
+                  onChange={(e) => setCustomInstruction(e.target.value)}
+                  spellCheck={false}
+                  className="w-full bg-surface-container-low border-none rounded-[1.5rem] p-6 font-mono text-[13px] leading-6 text-on-surface focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                  placeholder="Tulis instruksi untuk AI interviewer..."
                 />
-
-                <div className="flex items-center gap-3 p-4 bg-surface-container-low rounded-2xl border border-outline-variant/5">
-                  <span className="material-symbols-outlined text-primary text-xl">
-                    auto_awesome
-                  </span>
-                  <p className="text-[10px] font-black uppercase tracking-[0.1em] text-on-surface-variant">
-                    AI has optimized these instructions based on the current job
-                    requirement.
-                  </p>
+              ) : isCustomInstruction ? (
+                <div className="bg-surface-container-low rounded-[1.5rem] p-6 max-h-[28rem] overflow-y-auto custom-scrollbar">
+                  <p className="text-sm leading-7 text-on-surface whitespace-pre-wrap">{customInstruction}</p>
                 </div>
+              ) : (
+                <dl className="bg-surface-container-low rounded-[1.5rem] divide-y divide-outline-variant/10 overflow-hidden">
+                  {instructionSections.map((sec) => (
+                    <div key={sec.key} className="px-6 py-4">
+                      <dt className="text-[10px] font-black uppercase tracking-[0.15em] text-primary mb-1.5">
+                        {sec.key}
+                      </dt>
+                      <dd className="text-sm leading-6 text-on-surface">
+                        {sec.list ? (
+                          <div className="flex flex-wrap gap-2">
+                            {sec.list.map((f) => (
+                              <span key={f} className="px-3 py-1 bg-white rounded-full text-xs font-bold border border-outline-variant/10">
+                                {f}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          sec.text
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              <div className="mt-6 flex items-start gap-3 p-4 bg-surface-container-low rounded-2xl">
+                <span className="material-symbols-outlined text-primary text-xl">auto_awesome</span>
+                <p className="text-xs font-bold text-on-surface-variant leading-5">
+                  {isCustomInstruction
+                    ? "Agent akan memakai instruksi kustom ini apa adanya. Persona, durasi, dan probing di atas tidak lagi ditambahkan otomatis."
+                    : "Disusun dari persona, durasi, probing, dan requirement lowongan. Pertanyaan interview lowongan dikirim terpisah ke agent."}
+                </p>
               </div>
             </section>
           </div>
